@@ -1,0 +1,55 @@
+# SLO: 99.5% of requests succeed (error budget 0.5%)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: podinfo-slo
+  namespace: demo
+spec:
+  groups:
+    - name: podinfo-slo.rules
+      rules:
+        - record: slo:http_error_ratio:rate5m
+          expr: |
+            sum(rate(http_requests_total{namespace="demo",status=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{namespace="demo"}[5m]))
+        - record: slo:http_error_ratio:rate1h
+          expr: |
+            sum(rate(http_requests_total{namespace="demo",status=~"5.."}[1h]))
+            /
+            sum(rate(http_requests_total{namespace="demo"}[1h]))
+
+    - name: podinfo-slo.alerts
+      rules:
+        - alert: PodinfoErrorBudgetFastBurn
+          expr: |
+            slo:http_error_ratio:rate5m > (14.4 * 0.005)
+            and
+            slo:http_error_ratio:rate1h > (14.4 * 0.005)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Error budget is burning 14x faster than allowed"
+            description: "5xx ratio is above the 99.5% availability SLO burn threshold."
+
+        - alert: PodinfoLatencyP95High
+          expr: |
+            histogram_quantile(0.95,
+              sum(rate(http_request_duration_seconds_bucket{namespace="demo"}[5m])) by (le)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "p95 latency above 500ms for 5 minutes"
+
+        - alert: PodinfoAvailabilityLow
+          expr: |
+            kube_deployment_status_replicas_available{namespace="demo",deployment="podinfo"}
+            /
+            kube_deployment_spec_replicas{namespace="demo",deployment="podinfo"} < 0.5
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Less than half of podinfo replicas are available"

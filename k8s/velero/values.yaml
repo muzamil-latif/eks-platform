@@ -1,0 +1,23 @@
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: __BUCKET__
+      config:
+        region: __REGION__
+credentials:
+  useSecret: false          # AWS access comes from EKS Pod Identity, no stored keys
+snapshotsEnabled: false     # the demo app has no persistent volumes
+deployNodeAgent: false
+serviceAccount:
+  server:
+    create: true
+    name: velero
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.10.0
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+upgradeCRDs: false
+cleanUpCRDs: false
